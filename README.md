@@ -230,6 +230,29 @@ PASS  /metrics → 200      PASS  /api/status → 200
 
 ---
 
+## GitOps with ArgoCD
+
+I added ArgoCD so the cluster follows the charts on GitHub `main` instead of only manual
+`helm upgrade`. `make argocd-up` installs ArgoCD `v3.6.7` into its own `argocd` namespace,
+polls until it is Ready (no `kubectl wait`, it hangs on Docker Desktop), and applies two
+Applications from `infra/argocd/` that sync `charts/field-guide-api` and `charts/launchpad`
+into `default` with auto-sync, prune and self-heal.
+
+```bash
+make up-all                # images must be in the local registry first
+make argocd-up             # install ArgoCD + apply the two Applications
+kubectl port-forward -n argocd svc/argocd-server 8443:443   # second terminal
+# open https://localhost:8443 - user: admin, password:
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+make argocd-down           # remove ArgoCD, apps keep running
+```
+
+ArgoCD syncs the chart, not the image - images still come from `make build` / `make load`.
+With self-heal on, a manual `make deploy TAG=...` gets reverted to the values in
+`infra/argocd/*.yaml`. Details in [docs/known-limitations.md](docs/known-limitations.md).
+
+---
+
 ## Troubleshooting notes
 
 Three issues I hit while building the local stack, and how I fixed them. The full table is in [docs/troubleshooting.md](docs/troubleshooting.md).
