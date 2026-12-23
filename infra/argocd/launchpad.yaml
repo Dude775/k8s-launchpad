@@ -1,0 +1,37 @@
+# infra/argocd/launchpad.yaml
+# ArgoCD Application for the launchpad chart.
+# Renders charts/launchpad from main and keeps it synced into the same
+# namespace `make deploy-launchpad` uses (default). Applied by scripts/argocd-up.sh.
+#
+# releaseName matches the Makefile's LP_RELEASE so ArgoCD renders the same object
+# names as `make deploy-launchpad` and adopts the existing resources instead of duplicating them.
+# image.* mirrors the Makefile defaults (LP_IMAGE/LP_TAG): the image is still built and
+# pushed locally with `make build-launchpad && make load-launchpad` - ArgoCD only syncs the chart.
+#
+# No resources-finalizer on purpose: deleting this Application (argocd-down)
+# leaves the running workload alone.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: launchpad
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Dude775/k8s-launchpad
+    targetRevision: main
+    path: charts/launchpad
+    helm:
+      releaseName: launchpad
+      parameters:
+        - name: image.repository
+          value: localhost:5001/launchpad
+        - name: image.tag
+          value: dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
