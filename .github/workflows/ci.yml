@@ -31,3 +31,14 @@ jobs:
           cache-dependency-path: apps/${{ matrix.app }}/requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest
+
+  build:
+    runs-on: ubuntu-latest
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [field-guide-api, launchpad]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ${{ matrix.app }}:ci apps/${{ matrix.app }}
