@@ -5,9 +5,36 @@ This page lists what is out of scope now, why, and which future milestone picks 
 
 ## Out of Scope for PRD-1
 
-### No GitOps / ArgoCD (PRD-2)
-The `infra/argocd/` directory exists as a seam but is empty. Helm releases are managed manually
-via `make deploy`. ArgoCD continuous reconciliation is planned for PRD-2.
+### GitOps with ArgoCD - Local Caveats
+GitOps is no longer missing: `make argocd-up` installs ArgoCD (pinned `v3.6.7`, namespace
+`argocd`) and applies `infra/argocd/field-guide-api.yaml` and `infra/argocd/launchpad.yaml`.
+Both Applications render `charts/<name>` from `main` of
+`https://github.com/Dude775/k8s-launchpad` into the `default` namespace with automated sync,
+`prune` and `selfHeal`. Things to know before relying on it:
+
+- **ArgoCD syncs the chart, not the image.** CI builds images but pushes nowhere, so images
+  still come from the local registry: run `make build && make load` (and the launchpad
+  equivalents) or `make up-all` first. An app whose image is missing sits in
+  `ImagePullBackOff` even though ArgoCD reports it as synced.
+- **It deploys what is on GitHub `main`, not your working tree.** Uncommitted or unpushed chart
+  edits are invisible to ArgoCD; push to `main` and it picks them up on its next poll (about
+  3 minutes by default).
+- **`selfHeal` reverts manual Helm changes.** With the Applications installed,
+  `make deploy TAG=v1.0` (or any `helm upgrade --set ...`) is overwritten back to the values
+  in `infra/argocd/*.yaml` (`image.tag: dev`). Change the tag in the Application file instead,
+  or run `make argocd-down` before going back to manual Helm deploys.
+- **Helm release history goes stale.** ArgoCD renders the chart with `helm template` and applies
+  it itself, so `helm list` / `helm history` keep showing the last `make deploy`, not what is
+  running. `make undeploy` still works, but ArgoCD recreates the app right away while its
+  Application exists - run `make argocd-down` first.
+- **`make argocd-down` leaves the apps running.** The Applications have no
+  `resources-finalizer`, so deleting them stops reconciliation without deleting workloads.
+- **Port-forward only.** The UI is reached with
+  `kubectl port-forward -n argocd svc/argocd-server 8443:443` (self-signed TLS). The initial
+  `admin` password lives in the `argocd-initial-admin-secret` Secret; no Ingress, no SSO.
+- **Readiness is polled, never watched.** `scripts/argocd-up.sh` uses `kubectl get` on a
+  deadline instead of `kubectl wait` / `helm --wait` (see the Windows/Docker Desktop entry
+  below), and `argocd-down.sh` deletes with `--wait=false` then polls.
 
 ### No Platform Dashboard or Repo Onboarding (PRD-3)
 There is no web UI for registering Git repos or viewing deployment status. The Helm chart's
