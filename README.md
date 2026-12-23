@@ -281,8 +281,8 @@ Three issues I hit while building the local stack, and how I fixed them. The ful
 | `charts/launchpad/` | Same schema + RBAC templates + own mongo:7 |
 | `infra/kind/` | kind cluster config + local registry wiring |
 | `infra/observability/` | Trimmed kube-prometheus-stack values + ServiceMonitors + dashboard ConfigMaps (v2.0) |
-| `infra/argocd/` | Reserved GitOps seam (PRD-2, deferred) |
-| `scripts/` | `cluster-setup.sh`, `cluster-teardown.sh`, `observability-up.sh`, `observability-down.sh` |
+| `infra/argocd/` | ArgoCD Applications for both charts (synced from `main`) |
+| `scripts/` | `cluster-setup.sh`, `cluster-teardown.sh`, `observability-up.sh`, `observability-down.sh`, `argocd-up.sh`, `argocd-down.sh` |
 | `docs/` | Screenshots, troubleshooting, windows-setup, known-limitations |
 | `.planning/` | Full GSD trail: PROJECT.md, STATE.md, ROADMAP.md, per-phase PLAN/SUMMARY/REVIEW/SECURITY |
 
@@ -295,7 +295,7 @@ Three issues I hit while building the local stack, and how I fixed them. The ful
 | **v1.0 Foundation** (Phases 1-4) | App + tests, kind cluster + registry, containerization, Helm deploy, Makefile DX | ✅ shipped 2026-07-07 |
 | **v1.1 Product Dashboard** (Phases 5-10) | launchpad app factory, UI (htmx/Pico), status API, service catalog + events (CRUD, CSRF, 7-day TTL), K8s diagnostics with RBAC, own Helm chart, `make up-all` | ✅ shipped 2026-07-14 |
 | **v2.0 Observability + Mission Control** (Phases 11-17) | Trimmed kube-prometheus-stack (Phase 11 ✅ 14/14), ServiceMonitor scraping (12), Grafana dashboards-as-code (13), additive Makefile targets (14), native metric cards w/ graceful degradation (15), Mission Control dark reskin (16), demo seeding + one-command flagship demo (17) | 🔶 in progress — Phase 12 next |
-| Deferred | PRD-2 ArgoCD GitOps, Loki/logs + Alertmanager (v2.1), Trivy, AWS/EKS/Terraform | — |
+| Deferred | Loki/logs + Alertmanager (v2.1), Trivy, AWS/EKS/Terraform | — |
 
 ---
 
