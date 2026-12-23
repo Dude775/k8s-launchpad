@@ -19,8 +19,8 @@ LP_RELEASE ?= launchpad
 LP_CHART   ?= charts/launchpad
 
 # ─── Targets ──────────────────────────────────────────────────────────────────
-# Phase 1: test | Phase 2: cluster-up, cluster-down | Phase 3: build, load, deploy, undeploy | Phase 4: help, up, check-tools, port-forward, smoke, clean, clean-venv, reset-local | Phase 5: test-launchpad, build-launchpad, load-launchpad, deploy-launchpad, port-forward-launchpad, smoke-launchpad | Phase 10: up-all, smoke-all, undeploy-launchpad, verify-ttl
-.PHONY: test cluster-up cluster-down build load deploy undeploy help up check-tools port-forward smoke clean clean-venv reset-local test-launchpad build-launchpad load-launchpad deploy-launchpad port-forward-launchpad smoke-launchpad up-all smoke-all undeploy-launchpad verify-ttl
+# Phase 1: test | Phase 2: cluster-up, cluster-down | Phase 3: build, load, deploy, undeploy | Phase 4: help, up, check-tools, port-forward, smoke, clean, clean-venv, reset-local | Phase 5: test-launchpad, build-launchpad, load-launchpad, deploy-launchpad, port-forward-launchpad, smoke-launchpad | Phase 10: up-all, smoke-all, undeploy-launchpad, verify-ttl | GitOps: argocd-up, argocd-down
+.PHONY: test cluster-up cluster-down build load deploy undeploy help up check-tools port-forward smoke clean clean-venv reset-local test-launchpad build-launchpad load-launchpad deploy-launchpad port-forward-launchpad smoke-launchpad up-all smoke-all undeploy-launchpad verify-ttl argocd-up argocd-down
 
 # Aggregate targets (up, up-all, smoke-all) rely on serial left-to-right prerequisite
 # order (cluster before build/load/deploy). Under `make -j` that order breaks — force
@@ -171,6 +171,13 @@ verify-ttl: ## verify the events TTL index exists (default: index check; TTL_DEE
 	    exit 1; \
 	  fi; \
 	fi
+
+##@ GitOps
+argocd-up: ## install ArgoCD (pinned) into ns argocd, poll readiness, apply infra/argocd Applications (idempotent)
+	bash scripts/argocd-up.sh
+
+argocd-down: ## remove ArgoCD Applications + install + ns argocd (apps keep running; idempotent)
+	bash scripts/argocd-down.sh
 
 ##@ Stack
 up: cluster-up build load deploy  ## bring up the full local stack (cluster-up → build → load → deploy)
