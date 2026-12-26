@@ -71,6 +71,8 @@ def register_service(data: dict) -> tuple[bool, str | None]:
     (race-safe: the unique index, not a pre-check, is the enforcement
     boundary), any other failure becomes the generic form-level copy.
     Stamps registered_at so list_services()' sort key always exists.
+    The optional `image` key is stored as given; records without it (older
+    registrations, or ones that skipped the field) stay valid everywhere.
     """
     try:
         document = dict(data)

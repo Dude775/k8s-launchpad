@@ -66,6 +66,10 @@ def catalog_new():
             "environment": form.environment.data,
             "registered_at": datetime.now(timezone.utc),
         }
+        # Optional: only stored when entered, so image-less registrations look
+        # exactly like records written before the field existed.
+        if form.image.data:
+            data["image"] = form.image.data
         success, message = catalog.register_service(data)
         if success:
             events.record_event("service_registered", data["name"])
