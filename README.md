@@ -253,6 +253,42 @@ With self-heal on, a manual `make deploy TAG=...` gets reverted to the values in
 
 ---
 
+## Register a service and deploy it
+
+This is the "register to deploy" loop. You register a service with an image and Launchpad
+gives you an ArgoCD Application for it. Launchpad never writes to the cluster itself - its
+RBAC stays read-only, so you apply the Application and ArgoCD does the deploy. It uses
+`charts/service-template` (one Deployment + one ClusterIP Service).
+
+Your image needs to listen on port 8000, return 200 on `/health` and run as a non-root numeric
+UID. Those are the chart defaults. `containerPort` and `probes.path` can be changed, but the
+generated Application only sets the name and image.
+
+```bash
+make up-all && make argocd-up            # cluster, platform apps, ArgoCD
+
+# 1. build + push your image to the local registry (tag is required)
+docker build -t localhost:5001/my-service:v1 path/to/my-service
+docker push localhost:5001/my-service:v1
+
+# 2. register it: open http://localhost:8081/catalog/new (make port-forward-launchpad)
+#    fill in the form, Image = localhost:5001/my-service:v1
+
+# 3. on the service page (/catalog/my-service), copy the one-line command and run it:
+curl -fsS http://localhost:8081/services/my-service/application.yaml -o my-service-application.yaml \
+  && kubectl --context=kind-kind apply -f my-service-application.yaml
+
+# 4. watch it come up: http://localhost:8081/diagnostics lists the my-service pod as Running
+kubectl --context=kind-kind -n argocd get application my-service
+```
+
+Only `localhost:5001/<repo>:<tag>` images are accepted, and a service with an image can't use
+a platform name (`launchpad`, `field-guide-api`, ...). The Application tracks
+`charts/service-template` on `main`. To ship a new version, push a new tag and update the
+Application. Remove it with `kubectl --context=kind-kind -n argocd delete application my-service`.
+
+---
+
 ## Troubleshooting notes
 
 Three issues I hit while building the local stack, and how I fixed them. The full table is in [docs/troubleshooting.md](docs/troubleshooting.md).
