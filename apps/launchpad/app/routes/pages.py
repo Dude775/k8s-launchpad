@@ -7,6 +7,7 @@ GET/POST /catalog/new           200/302 — onboard-a-service form (CAT-02, CAT-
 GET /catalog/<name>             200/404 — service detail + related events (CAT-04)
 GET /catalog/<name>/delete      200/404 — zero-JS deregister confirm page (CAT-05)
 POST /catalog/<name>/delete     302/404 — deregister a service (CAT-05)
+GET /services/<name>/application.yaml  200/404 — generated ArgoCD Application (text/yaml)
 GET /diagnostics                200 — platform diagnostics page
 GET /feed                       200 — activity feed page
 
@@ -25,9 +26,9 @@ catalog.register_service / events.record_event directly at the module level.
 
 from datetime import datetime, timezone
 
-from flask import Blueprint, abort, redirect, render_template, url_for
+from flask import Blueprint, Response, abort, redirect, render_template, url_for
 
-from app import catalog, events
+from app import catalog, events, gitops
 from app.forms import ServiceForm
 
 pages_bp = Blueprint("pages", __name__)
@@ -86,8 +87,25 @@ def catalog_detail(name):
         abort(404)
     related_events = events.get_events_for_service(name)
     return render_template(
-        "detail.html", service=service, events_for_service=related_events, events=events
+        "detail.html",
+        service=service,
+        events_for_service=related_events,
+        events=events,
+        application_yaml=gitops.application_yaml_for(service),
     )
+
+
+@pages_bp.route("/services/<name>/application.yaml", methods=["GET"])
+def service_application_yaml(name):
+    """The generated ArgoCD Application for a service, as text/yaml.
+
+    404 when the service is absent or has no usable image. Read-only: the
+    YAML is only rendered and returned - launchpad never applies it.
+    """
+    application_yaml = gitops.application_yaml_for(catalog.get_service(name))
+    if application_yaml is None:
+        abort(404)
+    return Response(application_yaml, mimetype="text/yaml")
 
 
 @pages_bp.route("/catalog/<name>/delete", methods=["GET"])
