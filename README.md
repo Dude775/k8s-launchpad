@@ -232,6 +232,65 @@ PASS  /metrics → 200      PASS  /api/status → 200
 
 ---
 
+## GitOps with ArgoCD
+
+I added ArgoCD so the cluster follows the charts on GitHub `main` instead of only manual
+`helm upgrade`. `make argocd-up` installs ArgoCD `v3.6.7` into its own `argocd` namespace,
+polls until it is Ready (no `kubectl wait`, it hangs on Docker Desktop), and applies two
+Applications from `infra/argocd/` that sync `charts/field-guide-api` and `charts/launchpad`
+into `default` with auto-sync, prune and self-heal.
+
+```bash
+make up-all                # images must be in the local registry first
+make argocd-up             # install ArgoCD + apply the two Applications
+kubectl port-forward -n argocd svc/argocd-server 8443:443   # second terminal
+# open https://localhost:8443 - user: admin, password:
+kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d; echo
+make argocd-down           # remove ArgoCD, apps keep running
+```
+
+ArgoCD syncs the chart, not the image - images still come from `make build` / `make load`.
+With self-heal on, a manual `make deploy TAG=...` gets reverted to the values in
+`infra/argocd/*.yaml`. Details in [docs/known-limitations.md](docs/known-limitations.md).
+
+---
+
+## Register a service and deploy it
+
+This is the "register to deploy" loop. You register a service with an image and Launchpad
+gives you an ArgoCD Application for it. Launchpad never writes to the cluster itself - its
+RBAC stays read-only, so you apply the Application and ArgoCD does the deploy. It uses
+`charts/service-template` (one Deployment + one ClusterIP Service).
+
+Your image needs to listen on port 8000, return 200 on `/health` and run as a non-root numeric
+UID. Those are the chart defaults. `containerPort` and `probes.path` can be changed, but the
+generated Application only sets the name and image.
+
+```bash
+make up-all && make argocd-up            # cluster, platform apps, ArgoCD
+
+# 1. build + push your image to the local registry (tag is required)
+docker build -t localhost:5001/my-service:v1 path/to/my-service
+docker push localhost:5001/my-service:v1
+
+# 2. register it: open http://localhost:8081/catalog/new (make port-forward-launchpad)
+#    fill in the form, Image = localhost:5001/my-service:v1
+
+# 3. on the service page (/catalog/my-service), copy the one-line command and run it:
+curl -fsS http://localhost:8081/services/my-service/application.yaml -o my-service-application.yaml \
+  && kubectl --context=kind-kind apply -f my-service-application.yaml
+
+# 4. watch it come up: http://localhost:8081/diagnostics lists the my-service pod as Running
+kubectl --context=kind-kind -n argocd get application my-service
+```
+
+Only `localhost:5001/<repo>:<tag>` images are accepted, and a service with an image can't use
+a platform name (`launchpad`, `field-guide-api`, ...). The Application tracks
+`charts/service-template` on `main`. To ship a new version, push a new tag and update the
+Application. Remove it with `kubectl --context=kind-kind -n argocd delete application my-service`.
+
+---
+
 ## Troubleshooting notes
 
 Three issues I hit while building the local stack, and how I fixed them. The full table is in [docs/troubleshooting.md](docs/troubleshooting.md).
@@ -258,10 +317,11 @@ Three issues I hit while building the local stack, and how I fixed them. The ful
 | `apps/launchpad/` | Platform product: dashboard app (app factory, routes, templates, vendored assets, 128 tests) |
 | `charts/field-guide-api/` | Generic Helm chart + embedded mongo:7 |
 | `charts/launchpad/` | Same schema + RBAC templates + own mongo:7 |
+| `charts/service-template/` | Generic Deployment + Service chart for registered services (used by generated ArgoCD Applications) |
 | `infra/kind/` | kind cluster config + local registry wiring |
 | `infra/observability/` | Trimmed kube-prometheus-stack values + ServiceMonitors + dashboard ConfigMaps (v2.0) |
-| `infra/argocd/` | Reserved GitOps seam (PRD-2, deferred) |
-| `scripts/` | `cluster-setup.sh`, `cluster-teardown.sh`, `observability-up.sh`, `observability-down.sh` |
+| `infra/argocd/` | ArgoCD Applications for both charts (synced from `main`) |
+| `scripts/` | `cluster-setup.sh`, `cluster-teardown.sh`, `observability-up.sh`, `observability-down.sh`, `argocd-up.sh`, `argocd-down.sh` |
 | `docs/` | Screenshots, troubleshooting, windows-setup, known-limitations |
 | `.planning/` | Full GSD trail: PROJECT.md, STATE.md, ROADMAP.md, per-phase PLAN/SUMMARY/REVIEW/SECURITY |
 
@@ -274,7 +334,7 @@ Three issues I hit while building the local stack, and how I fixed them. The ful
 | **v1.0 Foundation** (Phases 1-4) | App + tests, kind cluster + registry, containerization, Helm deploy, Makefile DX | ✅ shipped 2026-07-07 |
 | **v1.1 Product Dashboard** (Phases 5-10) | launchpad app factory, UI (htmx/Pico), status API, service catalog + events (CRUD, CSRF, 7-day TTL), K8s diagnostics with RBAC, own Helm chart, `make up-all` | ✅ shipped 2026-07-14 |
 | **v2.0 Observability + Mission Control** (Phases 11-17) | Trimmed kube-prometheus-stack (Phase 11 ✅ 14/14), ServiceMonitor scraping (12), Grafana dashboards-as-code (13), additive Makefile targets (14), native metric cards w/ graceful degradation (15), Mission Control dark reskin (16), demo seeding + one-command flagship demo (17) | 🔶 in progress — Phase 12 next |
-| Deferred | PRD-2 ArgoCD GitOps, Loki/logs + Alertmanager (v2.1), Trivy, AWS/EKS/Terraform | — |
+| Deferred | Loki/logs + Alertmanager (v2.1), Trivy, AWS/EKS/Terraform | — |
 
 ---
 

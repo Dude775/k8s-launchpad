@@ -1,0 +1,37 @@
+# infra/argocd/field-guide-api.yaml
+# ArgoCD Application for the field-guide-api chart.
+# Renders charts/field-guide-api from main and keeps it synced into the same
+# namespace `make deploy` uses (default). Applied by scripts/argocd-up.sh.
+#
+# releaseName matches the Makefile's RELEASE so ArgoCD renders the same object
+# names as `make deploy` and adopts the existing resources instead of duplicating them.
+# image.* mirrors the Makefile defaults (IMAGE/TAG): the image is still built and
+# pushed locally with `make build && make load` - ArgoCD only syncs the chart.
+#
+# No resources-finalizer on purpose: deleting this Application (argocd-down)
+# leaves the running workload alone.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: field-guide-api
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Dude775/k8s-launchpad
+    targetRevision: main
+    path: charts/field-guide-api
+    helm:
+      releaseName: field-guide-api
+      parameters:
+        - name: image.repository
+          value: localhost:5001/field-guide-api
+        - name: image.tag
+          value: dev
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
