@@ -315,6 +315,7 @@ Three issues I hit while building the local stack, and how I fixed them. The ful
 | `apps/launchpad/` | Platform product: dashboard app (app factory, routes, templates, vendored assets, 128 tests) |
 | `charts/field-guide-api/` | Generic Helm chart + embedded mongo:7 |
 | `charts/launchpad/` | Same schema + RBAC templates + own mongo:7 |
+| `charts/service-template/` | Generic Deployment + Service chart for registered services (used by generated ArgoCD Applications) |
 | `infra/kind/` | kind cluster config + local registry wiring |
 | `infra/observability/` | Trimmed kube-prometheus-stack values + ServiceMonitors + dashboard ConfigMaps (v2.0) |
 | `infra/argocd/` | ArgoCD Applications for both charts (synced from `main`) |
