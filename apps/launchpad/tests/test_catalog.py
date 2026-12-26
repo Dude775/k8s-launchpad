@@ -338,3 +338,136 @@ def test_form_fully_invalid_submission_surfaces_all_errors_at_once(app):
     assert URL_ERROR in form.repo_url.errors
     assert OWNER_ERROR in form.owner.errors
     assert form.environment.errors
+
+
+# --- ServiceForm optional image field ("register to deploy") ----------------
+#
+# Only tagged images from the kind local registry are accepted; an empty
+# image keeps the registration catalog-only. A service WITH an image also
+# needs a deployable name (valid Kubernetes name, not a platform name).
+
+IMAGE_FORMAT_ERROR = (
+    "Use an image from the local registry with a tag, "
+    "e.g. localhost:5001/my-service:v1 (lowercase repository name)."
+)
+IMAGE_NAME_ERROR = (
+    "This service name can't be deployed: it is used by the platform, or it "
+    "starts or ends with a hyphen. Choose another name, or leave Image empty."
+)
+
+
+def test_form_image_is_optional(app):
+    form, valid = _validate_form(app, VALID_FORM_DATA)  # no image key at all
+
+    assert valid is True
+    assert not form.image.data
+
+
+def test_form_empty_image_string_is_accepted(app):
+    form, valid = _validate_form(app, {**VALID_FORM_DATA, "image": ""})
+
+    assert valid is True
+    assert form.image.errors == []
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "localhost:5001/my-service:v1",
+        "localhost:5001/team/api:1.0.0",
+        "localhost:5001/a.b_c-d:latest",
+    ],
+)
+def test_form_image_accepts_local_registry_images(app, image):
+    form, valid = _validate_form(app, {**VALID_FORM_DATA, "image": image})
+
+    assert valid is True
+    assert form.image.data == image
+
+
+def test_form_image_strips_surrounding_whitespace(app):
+    form, valid = _validate_form(
+        app, {**VALID_FORM_DATA, "image": "  localhost:5001/my-service:v1 \n"}
+    )
+
+    assert valid is True
+    assert form.image.data == "localhost:5001/my-service:v1"
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "nginx:1.27",
+        "docker.io/library/nginx:1.27",
+        "ghcr.io/org/app:v1",
+        "localhost:5000/my-service:v1",
+        "localhost:5001/my-service",  # no tag
+        "localhost:5001/My-Service:v1",  # uppercase repository
+        "localhost:5001/my-service@sha256:abc",
+        "localhost:5001/my-service:v1; rm -rf /",
+    ],
+)
+def test_form_image_rejects_non_local_or_untagged_images_with_clear_copy(app, image):
+    form, valid = _validate_form(app, {**VALID_FORM_DATA, "image": image})
+
+    assert valid is False
+    assert form.image.errors == [IMAGE_FORMAT_ERROR]
+
+
+@pytest.mark.parametrize("name", ["launchpad", "field-guide-api", "launchpad-mongodb"])
+def test_form_image_with_platform_name_is_rejected(app, name):
+    form, valid = _validate_form(
+        app, {**VALID_FORM_DATA, "name": name, "image": "localhost:5001/x:v1"}
+    )
+
+    assert valid is False
+    assert form.image.errors == [IMAGE_NAME_ERROR]
+
+
+@pytest.mark.parametrize("name", ["-my-svc", "my-svc-"])
+def test_form_image_with_non_kubernetes_name_is_rejected(app, name):
+    form, valid = _validate_form(
+        app, {**VALID_FORM_DATA, "name": name, "image": "localhost:5001/x:v1"}
+    )
+
+    assert valid is False
+    assert IMAGE_NAME_ERROR in form.image.errors
+
+
+def test_form_platform_name_without_image_stays_valid(app):
+    """The deployable-name rule only applies when an image is entered -
+    catalog-only registrations keep the original name rules."""
+    form, valid = _validate_form(app, {**VALID_FORM_DATA, "name": "launchpad"})
+
+    assert valid is True
+
+
+# --- register_service with / without image ----------------------------------
+
+
+def test_register_service_persists_image(app):
+    with app.app_context():
+        catalog.ensure_indexes()
+        ok, _ = catalog.register_service(_service(image="localhost:5001/my-service:v1"))
+
+    from app.extensions import mongo
+
+    assert ok is True
+    assert mongo.db.services.find_one({"name": "my-service"})["image"] == (
+        "localhost:5001/my-service:v1"
+    )
+
+
+def test_service_without_image_still_reads_back(app):
+    """Records from before the image field existed have no `image` key and
+    must keep working through every read helper."""
+    from app.extensions import mongo
+
+    with app.app_context():
+        mongo.db.services.insert_one(_service(name="old-svc"))
+        stored = catalog.get_service("old-svc")
+        listed = catalog.list_services()
+
+    assert stored is not None
+    assert "image" not in stored
+    assert [s["name"] for s in listed] == ["old-svc"]
