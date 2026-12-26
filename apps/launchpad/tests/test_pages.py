@@ -239,6 +239,150 @@ def test_catalog_detail_404_when_absent(client):
 
 
 # --------------------------------------------------------------------------- #
+# Register to deploy: image field, detail deploy section, application.yaml    #
+# --------------------------------------------------------------------------- #
+
+IMAGE = "localhost:5001/deploy-svc:v1"
+
+
+def _insert_raw_service(app, **doc):
+    """Write a service document straight to (mock) MongoDB - for records the
+    form can no longer produce (pre-image records, hand-edited bad images)."""
+    from app.extensions import mongo
+
+    with app.app_context():
+        mongo.db.services.insert_one(
+            {"repo_url": "https://github.com/org/repo", "owner": "team-a", "environment": "dev", **doc}
+        )
+
+
+def test_catalog_new_post_with_image_persists_it(client, app):
+    resp = _register(client, name="deploy-svc", image=IMAGE)
+    assert resp.status_code == 302
+
+    from app.extensions import mongo
+
+    with app.app_context():
+        assert mongo.db.services.find_one({"name": "deploy-svc"})["image"] == IMAGE
+
+
+def test_catalog_new_post_without_image_stores_no_image_key(client, app):
+    _register(client, name="plain-svc")
+
+    from app.extensions import mongo
+
+    with app.app_context():
+        assert "image" not in mongo.db.services.find_one({"name": "plain-svc"})
+
+
+def test_catalog_new_post_bad_image_rerenders_with_error_and_skips_register(client, monkeypatch):
+    import app.catalog as catalog_module
+
+    called = []
+    monkeypatch.setattr(
+        catalog_module, "register_service", lambda data: called.append(data) or (True, None)
+    )
+
+    resp = _register(client, name="bad-img", image="nginx:latest")
+    assert resp.status_code == 200
+    body = resp.get_data(as_text=True)
+    assert "Use an image from the local registry with a tag" in body
+    assert 'value="nginx:latest"' in body  # entered value preserved
+    assert called == []
+
+
+def test_catalog_new_get_shows_image_field(client):
+    body = client.get("/catalog/new").get_data(as_text=True)
+    assert 'name="image"' in body
+    assert "localhost:5001/my-service:v1" in body  # placeholder / hint
+
+
+def test_catalog_detail_with_image_shows_application_and_command(client):
+    _register(client, name="deploy-svc", image=IMAGE)
+    body = client.get("/catalog/deploy-svc").get_data(as_text=True)
+
+    assert "Deploy with ArgoCD" in body
+    assert "Launchpad never writes to the cluster" in body
+    assert "kind: Application" in body
+    assert "path: charts/service-template" in body
+    assert "value: localhost:5001/deploy-svc" in body
+    # one-line save-and-apply command pointing at the raw YAML route
+    assert "curl -fsS http://localhost/services/deploy-svc/application.yaml" in body
+    assert "-o deploy-svc-application.yaml &amp;&amp; kubectl --context=kind-kind apply -f deploy-svc-application.yaml" in body
+    assert 'href="/services/deploy-svc/application.yaml"' in body
+
+
+def test_catalog_detail_without_image_has_no_deploy_section(client):
+    _register(client, name="plain-svc")
+    body = client.get("/catalog/plain-svc").get_data(as_text=True)
+
+    assert "Deploy with ArgoCD" not in body
+    assert "kind: Application" not in body
+
+
+def test_catalog_detail_legacy_record_without_image_renders(client, app):
+    """A record written before the image field existed still renders."""
+    _insert_raw_service(app, name="old-svc")
+    resp = client.get("/catalog/old-svc")
+
+    assert resp.status_code == 200
+    assert "Deploy with ArgoCD" not in resp.get_data(as_text=True)
+
+
+def test_catalog_detail_invalid_stored_image_explains_instead_of_rendering(client, app):
+    _insert_raw_service(app, name="hacked-svc", image="docker.io/evil:1")
+    body = client.get("/catalog/hacked-svc").get_data(as_text=True)
+
+    assert "Deploy with ArgoCD" in body
+    assert "can't be turned into an ArgoCD Application" in body
+    assert "kind: Application" not in body
+
+
+def test_application_yaml_route_returns_text_yaml(client):
+    import yaml
+
+    _register(client, name="deploy-svc", image=IMAGE)
+    resp = client.get("/services/deploy-svc/application.yaml")
+
+    assert resp.status_code == 200
+    assert resp.mimetype == "text/yaml"
+    doc = yaml.safe_load(resp.get_data(as_text=True))
+    assert doc["kind"] == "Application"
+    assert doc["metadata"] == {
+        "name": "deploy-svc",
+        "namespace": "argocd",
+        "labels": {"app.kubernetes.io/part-of": "k8s-launchpad"},
+    }
+    params = {p["name"]: p["value"] for p in doc["spec"]["source"]["helm"]["parameters"]}
+    assert params == {
+        "name": "deploy-svc",
+        "image.repository": "localhost:5001/deploy-svc",
+        "image.tag": "v1",
+    }
+
+
+def test_application_yaml_route_404_when_service_absent(client):
+    assert client.get("/services/nope/application.yaml").status_code == 404
+
+
+def test_application_yaml_route_404_when_service_has_no_image(client):
+    _register(client, name="plain-svc")
+    assert client.get("/services/plain-svc/application.yaml").status_code == 404
+
+
+def test_application_yaml_route_404_for_invalid_stored_image(client, app):
+    _insert_raw_service(app, name="hacked-svc", image="docker.io/evil:1")
+    assert client.get("/services/hacked-svc/application.yaml").status_code == 404
+
+
+def test_application_yaml_route_is_read_only(client):
+    """Only GET is routed - nothing can be POSTed/applied through launchpad."""
+    _register(client, name="deploy-svc", image=IMAGE)
+    for method in ("post", "put", "delete"):
+        assert getattr(client, method)("/services/deploy-svc/application.yaml").status_code == 405
+
+
+# --------------------------------------------------------------------------- #
 # Deregister confirm + POST (CAT-05, D-08)                                    #
 # --------------------------------------------------------------------------- #
 

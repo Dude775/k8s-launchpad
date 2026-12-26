@@ -1,0 +1,13 @@
+# charts/service-template/Chart.yaml
+# Helm 3-compatible chart (apiVersion v2) for any registered service: one
+# Deployment + one ClusterIP Service, image from the local registry.
+# Rendered by ArgoCD Applications that launchpad generates (app/gitops.py).
+apiVersion: v2
+name: service-template
+description: >-
+  Generic single-container service (Deployment + ClusterIP Service) for
+  services registered in the launchpad catalog. Part of k8s-launchpad
+  "register to deploy".
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

@@ -36,10 +36,43 @@ Both Applications render `charts/<name>` from `main` of
   deadline instead of `kubectl wait` / `helm --wait` (see the Windows/Docker Desktop entry
   below), and `argocd-down.sh` deletes with `--wait=false` then polls.
 
-### No Platform Dashboard or Repo Onboarding (PRD-3)
-There is no web UI for registering Git repos or viewing deployment status. The Helm chart's
-`values.yaml` is structured generically so PRD-3 can template new apps from it, but the
-onboarding layer itself does not exist yet.
+### Register to Deploy - What It Does Not Do
+The dashboard can register a service with an image and generate an ArgoCD Application for it
+(`charts/service-template`, see README "Register a service and deploy it"). It stops short of
+a full Heroku-style pipeline on purpose:
+
+- **No build from Git.** The `repo_url` field is catalog metadata only. Nothing clones the
+  repo or builds an image - you build and push the image yourself
+  (`docker build` + `docker push localhost:5001/<repo>:<tag>`).
+- **No cluster writes from Launchpad.** Launchpad only renders the Application YAML on the
+  service page and at `GET /services/<name>/application.yaml`. You apply it with `kubectl`.
+  The launchpad ServiceAccount keeps its read-only Role (pods + deployments, get/list/watch);
+  `charts/launchpad/templates/rbac.yaml` is unchanged and the app makes no Kubernetes write
+  calls.
+- **Local registry only.** The image field accepts only
+  `^localhost:5001/[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9._-]+$` - a tagged image in the kind local
+  registry. Docker Hub, GHCR, digests (`@sha256:`) and untagged images are rejected. `gitops.py`
+  validates the image again when it renders, so a bad value edited into MongoDB by hand never
+  produces a manifest.
+- **The chart must be on `main`.** Generated Applications track `charts/service-template` on
+  the repo's `main` branch. Until that chart is merged to `main`, ArgoCD reports the path as
+  missing and the Application never syncs.
+- **Fixed chart defaults.** The Application only sets `name`, `image.repository` and
+  `image.tag`. The image must listen on port 8000, answer 200 on `/health` (used by both
+  probes) and run as a non-root numeric UID. Other values (`containerPort`, `probes.path`,
+  `replicas`, `resources`) are chart values, not form fields.
+- **Platform names are reserved.** A service with an image can't be called `launchpad`,
+  `field-guide-api`, their `-mongodb` names or `kubernetes`, and its name can't start or end
+  with a hyphen. Otherwise the Application would take over a platform object in `default`,
+  and with prune + selfHeal ArgoCD would keep fighting over it.
+- **No lifecycle from the UI.** Deregistering a service only removes the catalog record. The
+  Application and the running workload stay until you
+  `kubectl -n argocd delete application <name>`. A new image means re-registering or editing
+  the Application. Nothing tracks rollout status back into the catalog; the diagnostics page
+  just lists the pods and deployments in launchpad's namespace (`default`).
+- **No auth on the generated YAML.** Anyone who can reach the dashboard (port-forward only) can
+  read the Application, which contains nothing secret: the service name, image reference and
+  repo URL.
 
 ### Loki / Trivy / Alertmanager Remain Deferred (PRD-4)
 As of Phase 11 (v2.0), Prometheus, Grafana, and kube-state-metrics are installed via

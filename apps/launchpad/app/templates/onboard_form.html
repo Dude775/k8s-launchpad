@@ -8,6 +8,7 @@
                              form.owner if form.owner.errors else
                              form.description if form.description.errors else
                              form.environment if form.environment.errors else
+                             form.image if form.image.errors else
                              none) %}
 
 <form method="post" action="{{ url_for('pages.catalog_new') }}">
@@ -53,6 +54,15 @@
     {{ form.environment.label.text }}
     {{ form.environment(autofocus=true) if first_error_field == form.environment else form.environment() }}
     {% for e in form.environment.errors %}
+    <small style="color: var(--pico-del-color);">{{ e }}</small>
+    {% endfor %}
+  </label>
+
+  <label for="{{ form.image.id }}">
+    {{ form.image.label.text }}
+    {{ form.image(placeholder="localhost:5001/my-service:v1", autofocus=true) if first_error_field == form.image else form.image(placeholder="localhost:5001/my-service:v1") }}
+    <small>Optional. A tagged image already pushed to the local registry (localhost:5001). With an image, the service page shows an ArgoCD Application you can apply to deploy it.</small>
+    {% for e in form.image.errors %}
     <small style="color: var(--pico-del-color);">{{ e }}</small>
     {% endfor %}
   </label>

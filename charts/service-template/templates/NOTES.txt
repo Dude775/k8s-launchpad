@@ -1,0 +1,11 @@
+{{ include "service-template.fullname" . }} deployed from {{ .Values.image.repository }}:{{ .Values.image.tag }}.
+
+Usage:
+  Forward the service to your local machine:
+    kubectl port-forward svc/{{ include "service-template.fullname" . }} 8090:{{ .Values.service.port }}
+
+  Then in another terminal:
+    curl http://localhost:8090{{ .Values.probes.path }}
+
+  The image must already be in the local registry (docker push {{ .Values.image.repository }}:{{ .Values.image.tag }}),
+  otherwise the pod stays in ImagePullBackOff.
