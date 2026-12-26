@@ -1,5 +1,7 @@
 # k8s-launchpad
 
+[![ci](https://github.com/Dude775/k8s-launchpad/actions/workflows/ci.yml/badge.svg)](https://github.com/Dude775/k8s-launchpad/actions/workflows/ci.yml)
+
 A self-hosted Internal Developer Platform (IDP) — a "mini-Heroku" running entirely on a local
 Kubernetes cluster. A developer registers an app through a web dashboard; the platform
 builds it (Docker), deploys it (Helm), and monitors it (Prometheus/Grafana) — with a
