@@ -16,11 +16,39 @@
     <dd>{{ service.description or '—' }}</dd>
     <dt>Environment</dt>
     <dd>{{ service.environment }}</dd>
+    <dt>Image</dt>
+    <dd>{% if service.image %}<code>{{ service.image }}</code>{% else %}—{% endif %}</dd>
     <dt>Registered At</dt>
     <dd>{{ service.registered_at.strftime('%Y-%m-%d') if service.registered_at else 'unknown' }}</dd>
   </dl>
   <a href="{{ url_for('pages.catalog_delete_confirm', name=service.name) }}" style="color: var(--pico-del-color);">Deregister</a>
 </section>
+
+{% if application_yaml %}
+{% set yaml_url = url_for('pages.service_application_yaml', name=service.name, _external=True) %}
+{% set yaml_file = service.name ~ '-application.yaml' %}
+<section id="deploy">
+  <h2>Deploy with ArgoCD</h2>
+  <p>
+    Launchpad never writes to the cluster - it only generates this ArgoCD Application.
+    You apply it yourself; ArgoCD then deploys <code>charts/service-template</code>
+    with this image into the <code>default</code> namespace and keeps it in sync.
+    Needs <code>make argocd-up</code> and the image pushed to <code>localhost:5001</code>.
+  </p>
+  <p>Save and apply it in one line:</p>
+  <pre><code>curl -fsS {{ yaml_url }} -o {{ yaml_file }} &amp;&amp; kubectl --context=kind-kind apply -f {{ yaml_file }}</code></pre>
+  <p>
+    Application manifest
+    (<a href="{{ url_for('pages.service_application_yaml', name=service.name) }}">raw YAML</a>):
+  </p>
+  <pre><code>{{ application_yaml }}</code></pre>
+</section>
+{% elif service.image %}
+<section id="deploy">
+  <h2>Deploy with ArgoCD</h2>
+  <p>This service's name or image can't be turned into an ArgoCD Application. Re-register it with a valid name and a <code>localhost:5001/&lt;repo&gt;:&lt;tag&gt;</code> image.</p>
+</section>
+{% endif %}
 
 <section>
   <h2>Related Events</h2>
