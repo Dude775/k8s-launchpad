@@ -1,0 +1,55 @@
+# charts/service-template/values.yaml
+# Values for one registered service. launchpad's generated ArgoCD Application
+# sets name, image.repository and image.tag (as strings, forceString) - every
+# other value keeps the defaults below.
+# LOCAL DEV DEFAULTS ONLY - images come from the kind local registry.
+
+# Name for every rendered object (Deployment, Service, labels).
+# Empty = fall back to the Helm release name.
+name: ""
+
+replicas: 1
+
+image:
+  repository: localhost:5001/my-service
+  tag: dev
+  # IfNotPresent mirrors the other charts - push a NEW tag to roll out a rebuild.
+  pullPolicy: IfNotPresent
+
+# Port the container listens on. The Service maps port 80 to it.
+containerPort: 8000
+
+service:
+  type: ClusterIP
+  port: 80
+
+# HTTP path used by BOTH the readiness and the liveness probe.
+# Keep it a cheap "process is up" check - if it depends on a database, a DB
+# outage will also restart the pod through the liveness probe.
+probes:
+  path: /health
+  readiness:
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 3
+  liveness:
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 3
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+# Secure by default, same posture as the platform charts: the image must run as
+# a non-root user (the repo's images use UID 10001). Override for images that
+# need something else.
+podSecurityContext:
+  runAsNonRoot: true
+
+securityContext:
+  allowPrivilegeEscalation: false
